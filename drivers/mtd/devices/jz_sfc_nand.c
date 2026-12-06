@@ -674,6 +674,10 @@ static int32_t jz_sfc_nand_try_id(struct sfc_flash *flash)
 			return -ENODEV;
 		}
 	}
+	dev_info(flash->dev, "SPI NAND id %02x:%02x (addr_len %d) page %u block %u size %u oob %u ecc_max %u quad %u\n",
+		nand_desc->id_manufactory, nand_desc->id_device, addr_len[i],
+		nand_desc->param.pagesize, nand_desc->param.blocksize, nand_desc->param.flashsize,
+		nand_desc->param.oobsize, nand_desc->param.ecc_max, nand_desc->param.need_quad);
 	nand_desc->ops = &nand_device->ops;
 
 	return 0;
