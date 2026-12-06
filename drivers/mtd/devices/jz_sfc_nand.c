@@ -864,20 +864,29 @@ static int jz_sfc_probe(struct platform_device *pdev)
 	}
 
 	if((ret = jz_nand_partition(flash))) {
-		if(ret == -EINVAL){
-			dev_err(flash->dev, "WARNING:read nand partition param failed!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n");
-			return 0;
+		if(ret != -EINVAL) {
+			dev_err(flash->dev, "read nand device param failed!\n");
+			goto free_all;
 		}
-		dev_err(flash->dev, "read nand device param failed!\n");
-		goto free_all;
+		/*
+		 * No Ingenic burner partition table in flash (Thingino U-Boot
+		 * does not write one): register the MTD anyway and let
+		 * cmdlinepart take mtdparts= from the boot loader.
+		 */
+		dev_warn(flash->dev, "no partition param in flash, using cmdline partitions\n");
+		burn_param = NULL;
+		nand_desc->partition.partition = NULL;
+		nand_desc->partition.num_partition = 0;
 	}
 
 /*	dump_flash_info(flash);*/
 	ret = mtd_device_parse_register(&flash->mtd, jz_probe_types, NULL, nand_desc->partition.partition, nand_desc->partition.num_partition);
 	if (ret) {
 		kfree(nand_desc->partition.partition);
-		kfree(burn_param->partition);
-		kfree(burn_param);
+		if (burn_param) {
+			kfree(burn_param->partition);
+			kfree(burn_param);
+		}
 		ret = -ENODEV;
 		goto free_all;
 	}
