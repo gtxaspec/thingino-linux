@@ -392,8 +392,15 @@ static int jz_sfcnand_block_markbad(struct mtd_info *mtd, loff_t ofs)
 	struct sfc_flash *flash;
 	flash=to_jz_spi_nand(mtd);
 
+	if((uint32_t)ofs % mtd->erasesize) {
+		dev_err(flash->dev, "ERROR:%s line %d markbad addr no align\n", __func__, __LINE__);
+		return -EINVAL;
+	}
 
-	ret = jz_sfc_nand_erase_blk(flash,ofs);
+	/* jz_sfc_nand_erase_blk() takes a page address */
+	mutex_lock(&flash->lock);
+	ret = jz_sfc_nand_erase_blk(flash, (uint32_t)ofs / mtd->writesize);
+	mutex_unlock(&flash->lock);
 	if(ret < 0){
 		pr_err("ERROR: mark bad block error !!!!!!!!!!!!!!!!!!!!!!!!!!!!! \n");
 		return -EIO;
