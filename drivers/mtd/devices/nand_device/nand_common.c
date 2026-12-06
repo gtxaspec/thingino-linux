@@ -230,7 +230,17 @@ int32_t nand_get_erase_feature(struct flash_operation_message *op_info) {
 EXPORT_SYMBOL_GPL(nand_get_erase_feature);
 
 void nand_set_feature(struct sfc_transfer *transfer, struct cmd_info *cmd, uint8_t addr, uint8_t val) {
+	/*
+	 * The caller runs the transfer with sfc_sync() after we return, so the
+	 * byte must outlive this call. One static byte is enough because all
+	 * callers are serialized: the write and erase paths call this from
+	 * write_enable with flash->lock held, and jz_sfc_nand_dev_init() runs
+	 * at probe, before the MTD is registered. A caller must hold
+	 * flash->lock (or be in probe) until its transfer has completed.
+	 */
+	static uint8_t feature_val;
 
+	feature_val = val;
 	cmd->cmd = SPINAND_CMD_SET_FEATURE;
 	transfer->sfc_mode = TM_STD_SPI;
 
@@ -238,7 +248,7 @@ void nand_set_feature(struct sfc_transfer *transfer, struct cmd_info *cmd, uint8
 	transfer->addr_len = 1;
 
 	cmd->dataen = ENABLE;
-	transfer->data = &val;
+	transfer->data = &feature_val;
 	transfer->len = 1;
 	transfer->direction = GLB_TRAN_DIR_WRITE;
 	transfer->data_dummy_bits = 0;
