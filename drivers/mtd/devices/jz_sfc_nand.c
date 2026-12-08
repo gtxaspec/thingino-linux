@@ -401,10 +401,14 @@ static int jz_sfcnand_block_markbad(struct mtd_info *mtd, loff_t ofs)
 	mutex_lock(&flash->lock);
 	ret = jz_sfc_nand_erase_blk(flash, (uint32_t)ofs / mtd->writesize);
 	mutex_unlock(&flash->lock);
-	if(ret < 0){
-		pr_err("ERROR: mark bad block error !!!!!!!!!!!!!!!!!!!!!!!!!!!!! \n");
-		return -EIO;
-	}
+	/*
+	 * The erase is a best effort, as in nand_default_block_markbad():
+	 * the block being marked is often one that just failed to erase, and
+	 * the marker only clears bits, so write it anyway.
+	 */
+	if(ret < 0)
+		dev_warn(flash->dev, "markbad: erase of block %u failed (%d), writing the marker anyway\n",
+			 (uint32_t)ofs / mtd->erasesize, ret);
 
 	return chip->block_markbad(mtd, ofs);
 }
