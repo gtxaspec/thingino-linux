@@ -259,6 +259,11 @@ static int jz_sfcnand_chip_block_markbad(struct mtd_info *mtd, loff_t ofs)
 	uint8_t buf[2] = { 0, 0 };
 	int  ret = 0, i = 0;
 	int write_oob = !(chip->bbt_options & NAND_BBT_NO_OOB_BBM);
+	int block = (int)(ofs >> chip->bbt_erase_shift);
+
+	/* Mark block bad in memory-based BBT, as nand_default_block_markbad() does */
+	if (chip->bbt)
+		chip->bbt[block >> 2] |= 0x01 << ((block & 0x03) << 1);
 
 	/* Write bad block marker to OOB */
 	if (write_oob) {
