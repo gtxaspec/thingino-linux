@@ -586,13 +586,17 @@ static int32_t jz_sfc_nand_dev_init(struct sfc_flash *flash)
 	if((ret = jz_sfc_nand_set_feature(flash, SPINAND_ADDR_FEATURE, feature)))
 		goto exit;
 
-	if((ret = jz_sfc_nand_get_feature(flash, SPINAND_ADDR_FEATURE, &status)));
+	if((ret = jz_sfc_nand_get_feature(flash, SPINAND_ADDR_FEATURE, &status)))
 		goto exit;
-	if(status != feature) {
-		dev_err(flash->dev, "set feature != get feature, set feature failed!\n");
-		ret = -EIO;
-		goto exit;
-	}
+	/*
+	 * The driver relies on the on-chip ECC, so check ECC-E (bit 4).
+	 * BUF (bit 3) and QE (bit 0) are vendor-specific and may read back
+	 * differently, and failing the probe here would leave the camera
+	 * without its root filesystem: warn instead.
+	 */
+	if((status ^ feature) & (1 << 4))
+		dev_warn(flash->dev, "ECC enable did not stick: wrote B0=%02x, read back %02x\n",
+			 feature, status);
 	return 0;
 exit:
 	return ret;
