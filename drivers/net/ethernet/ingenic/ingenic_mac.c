@@ -1501,11 +1501,8 @@ static irqreturn_t ingenic_mac_interrupt(int irq, void *data)
 		lp->total_rx_packets = 0;
 		dev_dbg(&netdev->dev, "enter %s:%d, call __napi_schedule\n", __func__, __LINE__);
 		__napi_schedule(&lp->napi);
-	} else {
-		/* this really should not happen! if it does it is basically a
-		 * bug, but not a hard error, so enable ints and continue */
-		synopGMAC_enable_interrupt(gmacdev,DmaIntEnable);
 	}
+	/* else a poll is running and enables them when it ends, or they are to stay off */
 
 	return IRQ_HANDLED;
 }
@@ -1534,6 +1531,13 @@ static void ingenic_mac_disable(struct ingenic_mac_local *lp) {
 	/* can be netif_tx_disable when NETIF_F_LLTX is removed */
 	netif_stop_queue(lp->netdev); /* tx */
 	napi_disable(&lp->napi); /* rx */
+	/*
+	 * That returns once the last poll called napi_complete(), which is
+	 * before it enables the interrupts. Wait for the poll's end, or they
+	 * come on again below and hit the BUG_ON() of the descriptor code.
+	 */
+	spin_lock_bh(&lp->napi_poll_lock);
+	spin_unlock_bh(&lp->napi_poll_lock);
 
 	ingenic_mac_stop_activity(lp);
 
