@@ -765,23 +765,26 @@ static void jz_mac_adjust_link(struct net_device *dev)
 	struct phy_device *phydev = lp->phydev;
 	unsigned long flags;
 	int new_state = 0;
+	u32 config;
 
 	//printk("===>ajust link, old_duplex = %d, old_speed = %d, old_link = %d\n",
 	//       lp->old_duplex, lp->old_speed, lp->old_link);
 
 	spin_lock_irqsave(&lp->link_lock, flags);
 	if (phydev->link) {
+		config = synopGMACReadReg((u32 *)gmacdev->MacBase, GmacConfig);
+
 		/* Now we make sure that we can be in full duplex mode.
 		 * If not, we operate in half-duplex mode. */
 		if (phydev->duplex != lp->old_duplex) {
 			new_state = 1;
 
 			if (phydev->duplex) {
-				synopGMAC_set_full_duplex(gmacdev);
+				config |= GmacDuplex;
 				//synopGMAC_rx_own_enable(gmacdev);
 				//synopGMAC_set_Inter_Frame_Gap(gmacdev, GmacInterFrameGap7);
 			} else {
-				synopGMAC_set_half_duplex(gmacdev);
+				config &= ~GmacDuplex;
 				//synopGMAC_rx_own_disable(gmacdev);
 				//synopGMAC_set_Inter_Frame_Gap(gmacdev, GmacInterFrameGap4);
 			}
@@ -792,22 +795,28 @@ static void jz_mac_adjust_link(struct net_device *dev)
 		if (phydev->speed != lp->old_speed) {
 			switch (phydev->speed) {
 			case 1000:
-				synopGMAC_select_speed1000(gmacdev);
+				config &= ~GmacMiiGmii;
 				break;
 			case 100:
-				synopGMAC_select_speed100(gmacdev);
+				config |= GmacSelectMii | GmacFESpeed100;
 				break;
 			case 10:
-				synopGMAC_select_speed10(gmacdev);
+				config |= GmacSelectMii;
+				config &= ~GmacFESpeed100;
 				break;
 			default:
 				printk(KERN_ERR "GMAC PHY speed NOT match!\n");
-				synopGMAC_select_speed100(gmacdev);
+				config |= GmacSelectMii | GmacFESpeed100;
 			}
 
 			new_state = 1;
 			lp->old_speed = phydev->speed;
 		}
+
+		/* one write, see jzmac_init() */
+		if (new_state)
+			synopGMACWriteReg((u32 *)gmacdev->MacBase, GmacConfig,
+					  config);
 
 		if (!lp->old_link) {
 			new_state = 1;
@@ -1589,51 +1598,20 @@ static void jz_mac_disable(struct jz_mac_local *lp) {
 
 static void jzmac_init(void) {
 	/*
-	 * disable the watchdog and gab to receive frames up to 16384 bytes
-	 * to adjust IP protocol
+	 * Write each register once. The MAC moves a write into its TX and RX
+	 * clock domains and can miss one that follows too closely, although
+	 * the register reads back right.
 	 */
-	synopGMAC_wd_disable(gmacdev);
-	synopGMAC_jab_disable(gmacdev);
+	synopGMACWriteReg((u32 *)gmacdev->MacBase, GmacFrameFilter,
+			  GmacPassControl0);
+	synopGMACWriteReg((u32 *)gmacdev->MacBase, GmacFlowControl,
+			  0);
 
-	/* cancel to set Frame Burst Enable for now we use duplex mode */
-	//synopGMAC_frame_burst_enable(gmacdev);
-
-	/* set jumbo to allow to receive Jumbo frames of 9,018 bytes */
-	//synopGMAC_jumbo_frame_disable(gmacdev);
-	synopGMAC_jumbo_frame_enable(gmacdev);
-
-	/* for we try to use duplex */
-	synopGMAC_rx_own_disable(gmacdev);
-	synopGMAC_loopback_off(gmacdev);
-	/* default to full duplex, I think this will be the common case */
-	synopGMAC_set_full_duplex(gmacdev);
-	/* here retry enabe may useless */
-	synopGMAC_retry_enable(gmacdev);
-	synopGMAC_pad_crc_strip_disable(gmacdev);
-	synopGMAC_back_off_limit(gmacdev,GmacBackoffLimit0);
-	synopGMAC_deferral_check_disable(gmacdev);
-	synopGMAC_tx_enable(gmacdev);
-	synopGMAC_rx_enable(gmacdev);
-
-	/* default to 100M, I think this will be the common case */
-	synopGMAC_select_mii(gmacdev);
-	synopGMAC_select_speed100(gmacdev);
-
-	/* Frame Filter Configuration */
-	synopGMAC_frame_filter_enable(gmacdev);
-	synopGMAC_set_pass_control(gmacdev,GmacPassControl0);
-	synopGMAC_broadcast_enable(gmacdev);
-	synopGMAC_src_addr_filter_disable(gmacdev);
-	synopGMAC_multicast_disable(gmacdev);
-	synopGMAC_dst_addr_filter_normal(gmacdev);
-	synopGMAC_multicast_hash_filter_disable(gmacdev);
-	synopGMAC_promisc_disable(gmacdev);
-	synopGMAC_unicast_hash_filter_disable(gmacdev);
-
-	/*Flow Control Configuration*/
-	synopGMAC_unicast_pause_frame_detect_disable(gmacdev);
-	synopGMAC_rx_flow_control_disable(gmacdev);
-	synopGMAC_tx_flow_control_disable(gmacdev);
+	/* full duplex 100M, jumbo frames, watchdog and jabber timers off */
+	synopGMACWriteReg((u32 *)gmacdev->MacBase, GmacConfig,
+			  GmacWatchdog | GmacJabber | GmacJumboFrame |
+			  GmacSelectMii | GmacFESpeed100 | GmacRxOwn |
+			  GmacDuplex | GmacTx | GmacRx);
 }
 
 static void jz_mac_configure(struct jz_mac_local *lp) {
