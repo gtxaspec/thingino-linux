@@ -1138,9 +1138,6 @@ static void jzmac_restart_tx_dma(struct jz_mac_local *lp) {
 	} else {
 		synopGMAC_enable_dma_tx(gmacdev);
 	}
-
-	/* ensure irq is enabled */
-	synopGMAC_enable_interrupt(gmacdev,DmaIntEnable);
 }
 
 static void jzmac_tx_queue(struct jz_mac_local *lp,
