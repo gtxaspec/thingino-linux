@@ -1095,9 +1095,6 @@ static void ingenic_mac_restart_tx_dma(struct ingenic_mac_local *lp) {
 	} else {
 		synopGMAC_enable_dma_tx(gmacdev);
 	}
-
-	/* ensure irq is enabled */
-	synopGMAC_enable_interrupt(gmacdev,DmaIntEnable);
 }
 
 static void ingenic_mac_tx_queue(struct ingenic_mac_local *lp,
