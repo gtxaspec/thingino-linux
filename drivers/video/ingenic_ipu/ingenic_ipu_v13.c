@@ -838,6 +838,8 @@ static int ipu_start(struct jz_ipu *ipu, struct ipu_param *ipu_param)
 	}
 
 	__clear_ipu_out_end();
+	/* a late interrupt of a timed-out op does not end this one */
+	reinit_completion(&ipu->done_ipu);
 	__ipu_enable_irq();
 
 	ipu_reg_write(ipu, IPU_REG_CTRL, 0xffffffff);
@@ -851,13 +853,11 @@ static int ipu_start(struct jz_ipu *ipu, struct ipu_param *ipu_param)
 #endif
 	IPU_DEBUG("ipu_start\n");
 
-	ret = wait_for_completion_interruptible_timeout(&ipu->done_ipu, msecs_to_jiffies(2000));
-	if (ret < 0) {
-		printk("ipu: done_ipu wait_for_completion_interruptible_timeout err %d\n", ret);
-		goto err_ipu_wait_for_done;
-	} else if (ret == 0 ) {
+	/* no signal ends a started op: a reset or STOP of a running engine hangs it */
+	ret = wait_for_completion_timeout(&ipu->done_ipu, msecs_to_jiffies(2000));
+	if (ret == 0) {
 		ret = -1;
-		printk("ipu: done_ipu wait_for_completion_interruptible_timeout timeout %d\n", ret);
+		printk("ipu: done_ipu wait timeout %d\n", ret);
 		ipu_dump_info(ipu);
 		goto err_ipu_wait_for_done;
 	} else {
